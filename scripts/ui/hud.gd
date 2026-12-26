@@ -64,30 +64,31 @@ class Joystick extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		focus_mode = Control.FOCUS_NONE
 
-	func _input_event(event: InputEvent) -> void:
+	func _gui_input(event: InputEvent) -> void:
+		# .position у GUI-событий — в координатах окна; переводим в локальные
 		if event is InputEventScreenTouch:
 			var t := event as InputEventScreenTouch
 			if t.pressed and _touch_id < 0:
 				_touch_id = t.index
-				_update(t.position)
+				_update(t.position - global_position)
 			elif not t.pressed and t.index == _touch_id:
 				_release()
 		elif event is InputEventScreenDrag:
 			var d := event as InputEventScreenDrag
 			if d.index == _touch_id:
-				_update(d.position)
+				_update(d.position - global_position)
 		elif event is InputEventMouseButton:
 			# мышь (десктоп/браузер): левая кнопка — «палец»
 			var m := event as InputEventMouseButton
 			if m.button_index == MOUSE_BUTTON_LEFT:
 				if m.pressed and not _mouse_down:
 					_mouse_down = true
-					_update(m.position)
+					_update(m.position - global_position)
 				elif not m.pressed and _mouse_down:
 					_release()
 		elif event is InputEventMouseMotion:
 			if _mouse_down:
-				_update((event as InputEventMouseMotion).position)
+				_update((event as InputEventMouseMotion).position - global_position)
 
 	func _update(pos: Vector2) -> void:
 		var c := size / 2.0

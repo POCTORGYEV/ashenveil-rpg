@@ -349,7 +349,6 @@ func spawn_story_boss() -> void:
 func spawn_pickup(pos: Vector2, kind: String) -> void:
 	var p := Area2D.new()
 	p.position = clamp_to_world(pos)
-	add_child(p)
 
 	# артефакты ("art:<id>") — крупнее и в цвете редкости
 	var base_c: Color = PICKUP_COLORS.get(kind, Color.WHITE)
@@ -387,6 +386,7 @@ func spawn_pickup(pos: Vector2, kind: String) -> void:
 		if b.is_in_group("player"):
 			_collect_pickup(p, kind)
 	)
+	add_child(p) # в сцену — только когда все дети готовы (без смены физ. состояния во время flush запросов)
 
 func _collect_pickup(p: Area2D, kind: String) -> void:
 	if kind == "heal":

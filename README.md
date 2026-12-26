@@ -69,10 +69,26 @@ python3 -m http.server 8060
 
 ## Экспорт на Android
 
-1. Установите **Android SDK** (platform-tools, build-tools) и JDK 17; укажите пути в *Editor → Editor Settings → Export → Android*.
-2. Создайте keystore: `keytool -genkey -v -keystore debug.keystore -alias ashenvail -keyalg RSA -keysize 2048 -validity 10000` и задайте его в настройках экспорта (или используйте отладочный).
-3. *Project → Export → Android → Export Project*. Пресет «Android» уже настроен: пакет `ru.soul.ashenveil`, minSdk 24, результат — `build/android/ashenveil.apk`.
-4. Установите APK на телефон (`adb install build/android/ashenveil.apk`). Управление — тач-джойстик и кнопки скиллов.
+Готовый APK уже собран: **`build/android/ashenveil.apk`** (подписан отладочным keystore, пакет `ru.soul.ashenveil`, minSdk 24). Установка на телефон:
+
+```bash
+adb install build/android/ashenveil.apk
+```
+
+Управление — тач-джойстик и кнопки скиллов.
+
+Чтобы пересобрать с нуля (проверено на **Godot 4.8 stable**):
+
+1. Установите **Android SDK**: `platform-tools`, `build-tools;36.1.0`, `platforms;android-35`/`android-36` + JDK (подойдёт OpenJDK 25). Пути — в *Editor Settings → Export → Android* (`android_sdk_path`, `java_sdk_path`) либо через переменные `ANDROID_HOME` / `JAVA_HOME`.
+2. Отладочный keystore: `~/.local/share/godot/android/debug.keystore` (пароль и алиас — `android`); путь/пароль задаются в Editor Settings (`debug_keystore`, `debug_keystore_pass`). Для релизного подписания создайте свой keystore через `keytool -genkey` и используйте `--export-release`.
+3. Экспорт из папки проекта:
+
+   ```bash
+   JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk \
+     godot --headless --export-debug "Android" build/android/ashenveil.apk
+   ```
+
+Особенности пресетов Godot 4.8: имя пакета задаётся ключом `package/unique_name` (старый `package_name` игнорируется); переопределение min/target SDK доступно только при включённом «Use Gradle Build» (`gradle_build/use_gradle_build=true`).
 
 ## Структура проекта
 
