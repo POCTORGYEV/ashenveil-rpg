@@ -37,6 +37,10 @@ var skill_panel: PanelContainer
 var skill_rows: VBoxContainer
 var artifacts_box: VBoxContainer
 var alch_box: VBoxContainer
+var inv_panel: PanelContainer
+var inv_box: VBoxContainer
+var potion_heal_btn: Button
+var potion_mana_btn: Button
 var points_label: Label
 var _skill_buttons := {}   # id -> Button
 var _cd_labels := {}       # id -> Label
@@ -134,6 +138,7 @@ func _ready() -> void:
 		_rebuild_quest_box())
 	Game.artifact_gained.connect(func(_id): _rebuild_artifacts_section())
 	Game.alchemy_upgraded.connect(func(_id, _lvl): _rebuild_alch_section())
+	Game.potion_changed.connect(func(_k, _c): _refresh_potion_buttons())
 	_build_ui()
 
 # ---------------------------------------------------------------- построение UI
@@ -208,6 +213,12 @@ func _build_ui() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_END
 	top_right.add_child(row)
 
+	var inv_btn := Button.new()
+	inv_btn.text = "Рюкзак"
+	inv_btn.custom_minimum_size = Vector2(90, 34)
+	inv_btn.pressed.connect(_toggle_inventory)
+	row.add_child(inv_btn)
+
 	var skills_btn := Button.new()
 	skills_btn.text = "Скиллы"
 	skills_btn.custom_minimum_size = Vector2(90, 34)
@@ -219,6 +230,25 @@ func _build_ui() -> void:
 	pause_btn.custom_minimum_size = Vector2(70, 34)
 	pause_btn.pressed.connect(func(): pause_requested.emit())
 	row.add_child(pause_btn)
+
+	# --- зелья: кнопки активации (работают в любой момент) ---
+	var pot_row := HBoxContainer.new()
+	pot_row.alignment = BoxContainer.ALIGNMENT_END
+	top_right.add_child(pot_row)
+
+	potion_heal_btn = Button.new()
+	potion_heal_btn.text = "Зелье ×%d" % int(Game.potions_heal)
+	potion_heal_btn.custom_minimum_size = Vector2(104, 34)
+	potion_heal_btn.pressed.connect(func(): _use_potion("heal"))
+	pot_row.add_child(potion_heal_btn)
+
+	potion_mana_btn = Button.new()
+	potion_mana_btn.text = "Мана ×%d" % int(Game.potions_mana)
+	potion_mana_btn.custom_minimum_size = Vector2(104, 34)
+	potion_mana_btn.pressed.connect(func(): _use_potion("mana"))
+	pot_row.add_child(potion_mana_btn)
+
+	_refresh_potion_buttons()
 
 	var quest_panel := PanelContainer.new()
 	quest_panel.add_theme_stylebox_override("panel", _panel_style())
@@ -367,6 +397,34 @@ func _build_ui() -> void:
 	alch_box = VBoxContainer.new()
 	alch_box.add_theme_constant_override("separation", 2)
 	sv.add_child(alch_box)
+
+	# --- инвентарь (центр, по кнопке «Рюкзак») ---
+	inv_panel = PanelContainer.new()
+	inv_panel.add_theme_stylebox_override("panel", _panel_style())
+	inv_panel.set_anchors_preset(Control.PRESET_CENTER)
+	inv_panel.position = Vector2(-300, -270)
+	inv_panel.size = Vector2(600, 540)
+	inv_panel.visible = false
+	add_child(inv_panel)
+
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 10)
+	inv_panel.add_child(iv)
+
+	var irow := HBoxContainer.new()
+	iv.add_child(irow)
+	var ititle := Label.new()
+	ititle.text = "Инвентарь"
+	ititle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ititle.add_theme_font_size_override("font_size", 16)
+	irow.add_child(ititle)
+	var iclose := Button.new()
+	iclose.text = "Закрыть"
+	iclose.pressed.connect(_toggle_inventory)
+	irow.add_child(iclose)
+
+	inv_box = VBoxContainer.new()
+	iv.add_child(inv_box)
 
 func _make_bar(color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
@@ -657,6 +715,95 @@ func _rebuild_alch_section() -> void:
 		var c: Color = Color(0.55, 0.9, 0.8) if lvl > 0 else Color(0.6, 0.6, 0.65)
 		l.add_theme_color_override("font_color", c)
 		alch_box.add_child(l)
+
+# ---------------------------------------------------------------- зелья / инвентарь
+
+func _refresh_potion_buttons() -> void:
+	if potion_heal_btn == null or potion_mana_btn == null:
+		return
+	potion_heal_btn.text = "Зелье ×%d" % int(Game.potions_heal)
+	potion_mana_btn.text = "Мана ×%d" % int(Game.potions_mana)
+	potion_heal_btn.disabled = Game.potions_heal <= 0
+	potion_mana_btn.disabled = Game.potions_mana <= 0
+
+func _use_potion(kind: String) -> void:
+	if not Game.use_potion(kind):
+		Game.game_message.emit("Зелья закончились — купите у Миры или найдите в бою")
+
+func _toggle_inventory() -> void:
+	inv_panel.visible = not inv_panel.visible
+	if inv_panel.visible:
+		_rebuild_inventory()
+
+func _inv_potion_row(name: String, count: int, kind: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := Label.new()
+	l.text = "%s — ×%d" % [name, count]
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_font_size_override("font_size", 13)
+	row.add_child(l)
+	var b := Button.new()
+	b.text = "Использовать"
+	b.custom_minimum_size = Vector2(110, 30)
+	b.disabled = count <= 0
+	b.pressed.connect(func(): _use_potion(kind))
+	row.add_child(b)
+	return row
+
+func _rebuild_inventory() -> void:
+	for c in inv_box.get_children():
+		c.queue_free()
+
+	var gold_l := Label.new()
+	gold_l.text = "Золото: %d" % int(Game.gold)
+	gold_l.add_theme_font_size_override("font_size", 14)
+	gold_l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
+	inv_box.add_child(gold_l)
+
+	inv_box.add_child(_inv_potion_row("Зелье лечения (+40% HP)", int(Game.potions_heal), "heal"))
+	inv_box.add_child(_inv_potion_row("Мана-зелье (+50% MP)", int(Game.potions_mana), "mana"))
+
+	var mats_l := Label.new()
+	mats_l.text = "Материалы"
+	mats_l.add_theme_font_size_override("font_size", 14)
+	mats_l.add_theme_color_override("font_color", Color(0.85, 0.7, 1.0))
+	inv_box.add_child(mats_l)
+	var any_mat := false
+	for k in Game.materials.keys():
+		var n := int(Game.materials[k])
+		if n <= 0:
+			continue
+		any_mat = true
+		var l := Label.new()
+		l.text = "• %s — ×%d (продажа: %d зол.)" % [str(QuestGen.ITEM_NAMES.get(k, k)), n, int(Game.MATERIAL_SELL_PRICE.get(k, 0))]
+		l.add_theme_font_size_override("font_size", 12)
+		inv_box.add_child(l)
+	if not any_mat:
+		var none := Label.new()
+		none.text = "— пусто (падают с врагов в боевой зоне) —"
+		none.add_theme_font_size_override("font_size", 11)
+		none.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
+		inv_box.add_child(none)
+
+	var art_l := Label.new()
+	art_l.text = "Артефакты"
+	art_l.add_theme_font_size_override("font_size", 14)
+	art_l.add_theme_color_override("font_color", Color(0.85, 0.7, 1.0))
+	inv_box.add_child(art_l)
+	if Game.artifacts.is_empty():
+		var none2 := Label.new()
+		none2.text = "— пока нет (падают с врагов, боссы — гарантированно) —"
+		none2.add_theme_font_size_override("font_size", 11)
+		none2.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
+		inv_box.add_child(none2)
+	for id in Game.artifacts:
+		var a: Dictionary = QuestGen.ARTIFACTS.get(str(id), {})
+		var l := Label.new()
+		l.text = "◆ %s — %s" % [str(a.get("name", str(id))), str(a.get("desc", ""))]
+		l.add_theme_font_size_override("font_size", 12)
+		l.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
+		inv_box.add_child(l)
 
 # ---------------------------------------------------------------- тосты
 

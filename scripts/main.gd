@@ -19,23 +19,36 @@ var victory_stats: Label
 const ACT_NAMES := {1: "Лес Шёпотов", 2: "Руины Старого Храма", 3: "Пепельные Пики", 4: "Святилище Пустоты"}
 
 func _ready() -> void:
-	_build_world()
 	hud = HUD_SCENE.instantiate()
 	add_child(hud)
+	_build_world()
 	hud.setup(world)
-	world.dialogue_requested.connect(func(act, kind): hud.open_dialogue(act, kind))
-	world.player_died.connect(_on_player_died)
-	world.victory.connect(_on_victory)
-	world.act_transition.connect(_on_act_transition)
 	hud.pause_requested.connect(_toggle_pause)
 	_build_screens()
 	_build_debug_overlay()
 
+## Создаёт мир и подключает его сигналы. ВАЖНО: при смене акта старый мир
+## освобождается вместе со всеми подключениями, поэтому каждый НОВЫЙ мир
+## должен получать свои — иначе со 2-го акта не работают диалоги NPC,
+## экран поражения и порталы (баг «Действие» в актах 2/3).
 func _build_world() -> void:
 	world = WORLD_SCENE.instantiate()
 	add_child(world)
 	var p := PLAYER_SCENE.instantiate()
 	world.set_player(p)
+	_connect_world_signals()
+
+func _connect_world_signals() -> void:
+	if world == null or not is_instance_valid(world):
+		return
+	world.dialogue_requested.connect(_on_dialogue_requested)
+	world.player_died.connect(_on_player_died)
+	world.victory.connect(_on_victory)
+	world.act_transition.connect(_on_act_transition)
+
+func _on_dialogue_requested(act: int, kind: String) -> void:
+	if hud != null and is_instance_valid(hud):
+		hud.open_dialogue(act, kind)
 
 # ---------------------------------------------------------------- экраны
 
