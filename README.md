@@ -137,3 +137,7 @@ godot --headless -s res://tests/integration.gd  # интеграция: босс
 - Ввод: клавиатура + геймпад (input map собирается в `game.gd`) + тач (`emulate_touch_from_mouse=true`, виртуальный джойстик).
 - Сохранения — JSON, совместимы между платформами.
 - Без внешних ассетов и зависимостей; GDScript 2.x.
+
+---
+
+🌐 **Portfolio:** [poctorgyev.github.io](https://poctorgyev.github.io) — all projects, tech stack & contact.
